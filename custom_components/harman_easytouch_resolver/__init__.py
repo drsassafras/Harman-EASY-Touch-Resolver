@@ -22,6 +22,7 @@ def _issue_id(entry: StoveConfigEntry) -> str:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: StoveConfigEntry) -> bool:
+    """Set up a stove from a config entry: load its profile and start watching its power sensor."""
     store = await async_get_profile_store(hass)
     name = entry.options.get(CONF_PROFILE, DEFAULT_PROFILE)
     profile = store.get(name)
@@ -60,5 +61,6 @@ async def _async_reload_on_update(hass: HomeAssistant, entry: StoveConfigEntry) 
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: StoveConfigEntry) -> bool:
+    """Unload a config entry and clear its repair issue."""
     ir.async_delete_issue(hass, DOMAIN, _issue_id(entry))
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

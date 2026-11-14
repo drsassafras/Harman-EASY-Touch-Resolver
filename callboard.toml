@@ -1,0 +1,95 @@
+[config]
+version = 2
+read_only = false
+
+[branches]
+release = "main"
+
+[tags]
+release = "v{version}"
+freeze = "v{version}-rc.{n}"
+preview = "v{version}-beta.{n}"
+alpha = "v{version}-alpha.{n}"
+
+[github]
+enabled = false
+
+[integrations.unit]
+title = "Unit Tests"
+kind = "tests"
+cmd = "callboard tool unittests"
+requires = ["python3"]
+
+[integrations.types]
+title = "Code Validation"
+letter = "v"
+kind = "checks"
+cmd = "callboard tool typecheck"
+requires = ["python3", "npx"]
+
+[integrations.build]
+title = "Build Validation"
+kind = "checks"
+cmd = "callboard tool buildcheck"
+
+[unit.push]
+failures = "fail"
+warnings = "info"
+skipped = "info"
+
+[unit.merge]
+github = true
+failures = "fail"
+warnings = "info"
+skipped = "info"
+
+[unit.release]
+github = true
+failures = "fail"
+warnings = "fail"
+skipped = "info"
+
+[types]
+mypy = true
+# The standards Code Validation holds the Python to (callboard/standards.toml): the recommended ones
+pep8 = true
+pep257 = true
+pep585 = true
+pep621 = true
+pep440 = true
+pep508 = true
+pep723 = true
+
+[types.push]
+errors = "fail"
+warnings = "fail"
+information = "info"
+
+[types.merge]
+github = true
+errors = "fail"
+warnings = "fail"
+information = "info"
+
+[types.release]
+github = true
+errors = "fail"
+warnings = "fail"
+information = "info"
+
+[build.push]
+errors = "fail"
+warnings = "fail"
+information = "info"
+
+[build.merge]
+github = true
+errors = "fail"
+warnings = "fail"
+information = "info"
+
+[build.release]
+github = true
+errors = "fail"
+warnings = "fail"
+information = "info"

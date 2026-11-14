@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import json
+from typing import Any
 from unittest.mock import patch
 
 import pytest
-
 from homeassistant import config_entries
 from homeassistant.const import CONF_NAME
 from homeassistant.core import HomeAssistant
@@ -41,16 +41,18 @@ def _profile_json(name: str = "Mine", ignite: float = 155) -> str:
     return json.dumps(data)
 
 
-def _suggested(result, key: str):
+def _suggested(result: config_entries.ConfigFlowResult, key: str) -> Any:
     """The pre-filled value of a form field."""
-    for marker in result["data_schema"].schema:
+    schema = result.get("data_schema")
+    assert schema is not None, "not a form"
+    for marker in schema.schema:
         if marker == key:
             return (marker.description or {}).get("suggested_value")
     raise AssertionError(f"{key} not in form")
 
 
 def _field_names(result) -> list[str]:
-    return [str(marker) for marker in result["data_schema"].schema]
+    return [str(marker) for marker in result.get("data_schema").schema]
 
 
 def _entry(name: str = "Pellet stove", source: str = SOURCE, profile: str = "Allure 50"):
@@ -82,8 +84,8 @@ async def _start(hass: HomeAssistant):
 
 async def test_user_form(hass: HomeAssistant) -> None:
     result = await _start(hass)
-    assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "user"
+    assert result.get("type") is FlowResultType.FORM
+    assert result.get("step_id") == "user"
     assert _field_names(result) == [CONF_NAME, CONF_SOURCE, CONF_PROFILE]
 
 
@@ -93,11 +95,13 @@ async def test_user_flow_with_builtin_profile(hass: HomeAssistant, mock_setup_en
         result["flow_id"],
         {CONF_NAME: "  Pellet stove ", CONF_SOURCE: SOURCE, CONF_PROFILE: "Allure 50"},
     )
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["title"] == "Pellet stove"
-    assert result["data"] == {CONF_NAME: "Pellet stove"}
-    assert result["options"] == {CONF_SOURCE: SOURCE, CONF_PROFILE: "Allure 50"}
-    assert result["result"].unique_id == "pellet_stove"
+    assert result.get("type") is FlowResultType.CREATE_ENTRY
+    assert result.get("title") == "Pellet stove"
+    assert result.get("data") == {CONF_NAME: "Pellet stove"}
+    assert result.get("options") == {CONF_SOURCE: SOURCE, CONF_PROFILE: "Allure 50"}
+    created = result.get("result")
+    assert created is not None
+    assert created.unique_id == "pellet_stove"
     mock_setup_entry.assert_called_once()
 
 
@@ -107,16 +111,16 @@ async def test_user_flow_with_new_profile(hass: HomeAssistant, mock_setup_entry)
         result["flow_id"],
         {CONF_NAME: "Pellet stove", CONF_SOURCE: SOURCE, CONF_PROFILE: IMPORT_NEW},
     )
-    assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "import_profile"
+    assert result.get("type") is FlowResultType.FORM
+    assert result.get("step_id") == "import_profile"
     template = json.loads(_suggested(result, CONF_PROFILE_JSON))
     assert template["name"] == "Allure 50 (custom)"  # built-in name already changed
 
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_PROFILE_JSON: _profile_json("Mine")}
     )
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["options"] == {CONF_SOURCE: SOURCE, CONF_PROFILE: "Mine"}
+    assert result.get("type") is FlowResultType.CREATE_ENTRY
+    assert result.get("options") == {CONF_SOURCE: SOURCE, CONF_PROFILE: "Mine"}
     store = await async_get_profile_store(hass)
     assert store.get("Mine") is not None
     assert "Mine" in store.names
@@ -135,9 +139,11 @@ async def test_import_rejects_bad_json(hass: HomeAssistant, mock_setup_entry) ->
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_PROFILE_JSON: "{ nope"}
     )
-    assert result["type"] is FlowResultType.FORM
-    assert result["errors"] == {"base": "profile_json_invalid"}
-    assert result["description_placeholders"]["line"] == "1"
+    assert result.get("type") is FlowResultType.FORM
+    assert result.get("errors") == {"base": "profile_json_invalid"}
+    placeholders = result.get("description_placeholders")
+    assert placeholders is not None
+    assert placeholders["line"] == "1"
     assert _suggested(result, CONF_PROFILE_JSON) == "{ nope"  # the user's text is kept
     mock_setup_entry.assert_not_called()
 
@@ -149,7 +155,7 @@ async def test_import_rejects_invalid_profile(hass: HomeAssistant, mock_setup_en
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_PROFILE_JSON: json.dumps(bad)}
     )
-    assert result["errors"] == {"base": "profile_thresholds_order"}
+    assert result.get("errors") == {"base": "profile_thresholds_order"}
 
 
 async def test_import_rejects_builtin_name(hass: HomeAssistant, mock_setup_entry) -> None:
@@ -157,7 +163,7 @@ async def test_import_rejects_builtin_name(hass: HomeAssistant, mock_setup_entry
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_PROFILE_JSON: _profile_json("Allure 50")}
     )
-    assert result["errors"] == {"base": "reserved_name"}
+    assert result.get("errors") == {"base": "reserved_name"}
 
 
 async def test_import_rejects_reserved_dropdown_value(hass: HomeAssistant, mock_setup_entry) -> None:
@@ -165,7 +171,7 @@ async def test_import_rejects_reserved_dropdown_value(hass: HomeAssistant, mock_
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_PROFILE_JSON: _profile_json(IMPORT_NEW)}
     )
-    assert result["errors"] == {"base": "reserved_name"}
+    assert result.get("errors") == {"base": "reserved_name"}
 
 
 async def test_import_can_be_corrected_and_resubmitted(hass: HomeAssistant, mock_setup_entry) -> None:
@@ -173,11 +179,11 @@ async def test_import_can_be_corrected_and_resubmitted(hass: HomeAssistant, mock
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_PROFILE_JSON: "{"}
     )
-    assert result["errors"]
+    assert result.get("errors")
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_PROFILE_JSON: _profile_json("Fixed")}
     )
-    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result.get("type") is FlowResultType.CREATE_ENTRY
 
 
 async def test_duplicate_name_aborts(hass: HomeAssistant, mock_setup_entry) -> None:
@@ -187,8 +193,8 @@ async def test_duplicate_name_aborts(hass: HomeAssistant, mock_setup_entry) -> N
         result["flow_id"],
         {CONF_NAME: "pellet STOVE", CONF_SOURCE: OTHER_SOURCE, CONF_PROFILE: "Allure 50"},
     )
-    assert result["type"] is FlowResultType.ABORT
-    assert result["reason"] == "already_configured"
+    assert result.get("type") is FlowResultType.ABORT
+    assert result.get("reason") == "already_configured"
 
 
 async def test_same_power_sensor_cannot_be_used_twice(hass: HomeAssistant, mock_setup_entry) -> None:
@@ -198,15 +204,15 @@ async def test_same_power_sensor_cannot_be_used_twice(hass: HomeAssistant, mock_
         result["flow_id"],
         {CONF_NAME: "Second stove", CONF_SOURCE: SOURCE, CONF_PROFILE: "Allure 50"},
     )
-    assert result["type"] is FlowResultType.FORM
-    assert result["errors"] == {"base": "source_in_use"}
+    assert result.get("type") is FlowResultType.FORM
+    assert result.get("errors") == {"base": "source_in_use"}
     assert _suggested(result, CONF_NAME) == "Second stove"
 
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
         {CONF_NAME: "Second stove", CONF_SOURCE: OTHER_SOURCE, CONF_PROFILE: "Allure 50"},
     )
-    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result.get("type") is FlowResultType.CREATE_ENTRY
 
 
 async def test_saved_profiles_are_offered_for_new_stoves(hass: HomeAssistant, mock_setup_entry) -> None:
@@ -216,8 +222,10 @@ async def test_saved_profiles_are_offered_for_new_stoves(hass: HomeAssistant, mo
         result["flow_id"],
         {CONF_NAME: "Pellet stove", CONF_SOURCE: SOURCE, CONF_PROFILE: "Mine"},
     )
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["options"][CONF_PROFILE] == "Mine"
+    assert result.get("type") is FlowResultType.CREATE_ENTRY
+    options = result.get("options")
+    assert options is not None
+    assert options[CONF_PROFILE] == "Mine"
 
 
 # -- options flow -----------------------------------------------------------------------
@@ -231,8 +239,8 @@ async def test_options_form_is_the_main_window(hass: HomeAssistant) -> None:
     entry = _entry()
     entry.add_to_hass(hass)
     result = await _options(hass, entry)
-    assert result["type"] is FlowResultType.FORM  # a form, not a menu
-    assert result["step_id"] == "init"
+    assert result.get("type") is FlowResultType.FORM  # a form, not a menu
+    assert result.get("step_id") == "init"
     assert _field_names(result) == [
         CONF_SOURCE,
         CONF_PROFILE,
@@ -253,7 +261,7 @@ async def test_options_change_sensor_and_profile(hass: HomeAssistant) -> None:
         result["flow_id"],
         {CONF_SOURCE: OTHER_SOURCE, CONF_PROFILE: "Mine", CONF_EDIT_PROFILE: False},
     )
-    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result.get("type") is FlowResultType.CREATE_ENTRY
     assert entry.options == {
         CONF_SOURCE: OTHER_SOURCE,
         CONF_PROFILE: "Mine",
@@ -275,7 +283,7 @@ async def test_options_unavailable_delay_is_saved(hass: HomeAssistant) -> None:
             CONF_EDIT_PROFILE: False,
         },
     )
-    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result.get("type") is FlowResultType.CREATE_ENTRY
     assert entry.options[CONF_UNAVAILABLE_DELAY] == 180
 
 
@@ -295,7 +303,7 @@ async def test_options_unavailable_delay_survives_profile_edit(hass: HomeAssista
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {CONF_PROFILE_JSON: _profile_json("Edited")}
     )
-    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result.get("type") is FlowResultType.CREATE_ENTRY
     assert entry.options[CONF_UNAVAILABLE_DELAY] == 0
     assert entry.options[CONF_PROFILE] == "Edited"
 
@@ -308,14 +316,14 @@ async def test_options_edit_builtin_profile_saves_a_copy(hass: HomeAssistant) ->
         result["flow_id"],
         {CONF_SOURCE: OTHER_SOURCE, CONF_PROFILE: "Allure 50", CONF_EDIT_PROFILE: True},
     )
-    assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "import_profile"
+    assert result.get("type") is FlowResultType.FORM
+    assert result.get("step_id") == "import_profile"
     assert json.loads(_suggested(result, CONF_PROFILE_JSON))["name"] == "Allure 50 (custom)"
 
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {CONF_PROFILE_JSON: _profile_json("My Allure", ignite=160)}
     )
-    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result.get("type") is FlowResultType.CREATE_ENTRY
     # The sensor chosen on the first page is kept, and the new profile is applied.
     assert entry.options == {
         CONF_SOURCE: OTHER_SOURCE,
@@ -323,7 +331,9 @@ async def test_options_edit_builtin_profile_saves_a_copy(hass: HomeAssistant) ->
         CONF_UNAVAILABLE_DELAY: 60,
     }
     store = await async_get_profile_store(hass)
-    assert store.get("My Allure").thresholds["ignite"] == 160
+    saved = store.get("My Allure")
+    assert saved is not None
+    assert saved.thresholds["ignite"] == 160
 
 
 async def test_options_edit_starts_from_the_selected_profile(hass: HomeAssistant) -> None:
@@ -351,15 +361,15 @@ async def test_options_edit_errors_and_retry(hass: HomeAssistant) -> None:
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {CONF_PROFILE_JSON: "[]"}
     )
-    assert result["errors"] == {"base": "profile_not_object"}
+    assert result.get("errors") == {"base": "profile_not_object"}
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {CONF_PROFILE_JSON: _profile_json("Allure 50")}
     )
-    assert result["errors"] == {"base": "reserved_name"}
+    assert result.get("errors") == {"base": "reserved_name"}
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {CONF_PROFILE_JSON: _profile_json("Fine")}
     )
-    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result.get("type") is FlowResultType.CREATE_ENTRY
     assert entry.options[CONF_PROFILE] == "Fine"
 
 
@@ -372,8 +382,8 @@ async def test_options_cannot_reuse_another_stoves_sensor(hass: HomeAssistant) -
         result["flow_id"],
         {CONF_SOURCE: OTHER_SOURCE, CONF_PROFILE: "Allure 50", CONF_EDIT_PROFILE: False},
     )
-    assert result["type"] is FlowResultType.FORM
-    assert result["errors"] == {"base": "source_in_use"}
+    assert result.get("type") is FlowResultType.FORM
+    assert result.get("errors") == {"base": "source_in_use"}
     assert entry.options[CONF_SOURCE] == SOURCE
 
 
@@ -385,7 +395,7 @@ async def test_options_keeping_own_sensor_is_allowed(hass: HomeAssistant) -> Non
         result["flow_id"],
         {CONF_SOURCE: SOURCE, CONF_PROFILE: "Allure 50", CONF_EDIT_PROFILE: False},
     )
-    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result.get("type") is FlowResultType.CREATE_ENTRY
 
 
 async def test_reimporting_the_same_name_reloads_this_stove(hass: HomeAssistant) -> None:
@@ -408,10 +418,12 @@ async def test_reimporting_the_same_name_reloads_this_stove(hass: HomeAssistant)
         result = await hass.config_entries.options.async_configure(
             result["flow_id"], {CONF_PROFILE_JSON: _profile_json("Mine", ignite=180)}
         )
-    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result.get("type") is FlowResultType.CREATE_ENTRY
     reload.assert_called_once_with(entry.entry_id)
     store = await async_get_profile_store(hass)
-    assert store.get("Mine").thresholds["ignite"] == 180
+    saved = store.get("Mine")
+    assert saved is not None
+    assert saved.thresholds["ignite"] == 180
 
 
 async def test_editing_a_shared_profile_reloads_the_other_stoves(hass: HomeAssistant) -> None:
@@ -495,16 +507,16 @@ async def test_reconfigure_changes_the_power_sensor(hass: HomeAssistant) -> None
     entry = _entry()
     entry.add_to_hass(hass)
     result = await _reconfigure(hass, entry)
-    assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "reconfigure"
+    assert result.get("type") is FlowResultType.FORM
+    assert result.get("step_id") == "reconfigure"
     assert _field_names(result) == [CONF_SOURCE]
     assert _suggested(result, CONF_SOURCE) == SOURCE
 
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_SOURCE: OTHER_SOURCE}
     )
-    assert result["type"] is FlowResultType.ABORT
-    assert result["reason"] == "reconfigure_successful"
+    assert result.get("type") is FlowResultType.ABORT
+    assert result.get("reason") == "reconfigure_successful"
     assert entry.options == {CONF_SOURCE: OTHER_SOURCE, CONF_PROFILE: "Allure 50"}
 
 
@@ -516,6 +528,6 @@ async def test_reconfigure_cannot_use_another_stoves_sensor(hass: HomeAssistant)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_SOURCE: OTHER_SOURCE}
     )
-    assert result["type"] is FlowResultType.FORM
-    assert result["errors"] == {"base": "source_in_use"}
+    assert result.get("type") is FlowResultType.FORM
+    assert result.get("errors") == {"base": "source_in_use"}
     assert entry.options[CONF_SOURCE] == SOURCE

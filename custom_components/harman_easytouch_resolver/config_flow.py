@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Any
 
 import voluptuous as vol
-
 from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.config_entries import (
     ConfigEntry,
@@ -124,12 +123,14 @@ class HarmanEasyTouchConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
     def __init__(self) -> None:
+        """Start a new flow with no name or source chosen yet."""
         self._name: str = ""
         self._source: str = ""
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        """Ask for the stove's name, its power sensor and its profile."""
         errors: dict[str, str] = {}
         store = await async_get_profile_store(self.hass)
         if user_input is not None:
@@ -162,6 +163,7 @@ class HarmanEasyTouchConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_import_profile(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        """Import a profile from JSON while setting up."""
         errors: dict[str, str] = {}
         placeholders: dict[str, str] = {}
         schema = _schema({vol.Required(CONF_PROFILE_JSON): _JSON_SELECTOR})
@@ -222,6 +224,7 @@ class HarmanEasyTouchConfigFlow(ConfigFlow, domain=DOMAIN):
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        """Return the options flow for an entry."""
         return HarmanEasyTouchOptionsFlow()
 
 
@@ -229,6 +232,7 @@ class HarmanEasyTouchOptionsFlow(OptionsFlow):
     """Change source/profile, and optionally edit the profile JSON."""
 
     def __init__(self) -> None:
+        """Start an options flow with nothing changed yet."""
         self._source: str | None = None
         self._profile: str | None = None
         self._delay: int = DEFAULT_UNAVAILABLE_DELAY
@@ -236,6 +240,7 @@ class HarmanEasyTouchOptionsFlow(OptionsFlow):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        """Change the stove's source, profile or unavailable delay."""
         errors: dict[str, str] = {}
         store = await async_get_profile_store(self.hass)
         options = self.config_entry.options
@@ -286,6 +291,7 @@ class HarmanEasyTouchOptionsFlow(OptionsFlow):
     async def async_step_import_profile(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        """Import or edit a profile from JSON in the options."""
         errors: dict[str, str] = {}
         placeholders: dict[str, str] = {}
         schema = _schema({vol.Required(CONF_PROFILE_JSON): _JSON_SELECTOR})

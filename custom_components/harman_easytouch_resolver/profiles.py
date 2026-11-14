@@ -19,10 +19,12 @@ class ProfileStore:
     """Built-in profiles plus user-saved custom profiles."""
 
     def __init__(self, hass: HomeAssistant) -> None:
+        """Create the store of saved profiles."""
         self._store: Store[dict[str, Any]] = Store(hass, 1, _KEY)
         self._custom: dict[str, Profile] = {}
 
     async def async_load(self) -> None:
+        """Load the saved profiles, skipping any that aren't valid."""
         data = await self._store.async_load() or {}
         for name, raw in data.get("profiles", {}).items():
             try:
@@ -32,14 +34,17 @@ class ProfileStore:
 
     @property
     def names(self) -> list[str]:
+        """Return every profile's name: the built-in ones, then the saved ones sorted."""
         return list(BUILTIN_PROFILES) + sorted(
             name for name in self._custom if name not in BUILTIN_PROFILES
         )
 
     def get(self, name: str) -> Profile | None:
+        """Return a profile by name, or None."""
         return BUILTIN_PROFILES.get(name) or self._custom.get(name)
 
     async def async_save(self, profile: Profile) -> None:
+        """Save a profile, replacing one of the same name."""
         self._custom[profile.name] = profile
         await self._store.async_save(
             {"profiles": {n: p.to_dict() for n, p in self._custom.items()}}

@@ -23,6 +23,8 @@ class StoveEngine:
     def __init__(
         self, profile: Profile, schedule: Scheduler, on_change: Callable[[], None]
     ) -> None:
+        """Create an engine for a profile, scheduling its timers with schedule and calling on_change when its state
+        moves."""
         self.profile = profile
         self._schedule = schedule
         self._on_change = on_change
@@ -98,6 +100,7 @@ class StoveEngine:
         self.moving_average = None
 
     def shutdown(self) -> None:
+        """Cancel any pending timer."""
         self._cancel_pending()
 
     # -- resolver (port of the 'Pellet Stove State Resolver' automation) --

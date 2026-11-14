@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import json
 import math
+from dataclasses import dataclass
+from itertools import pairwise
 from typing import Any
 
 from .const import ORDER, THRESHOLD_ORDER, TIMING_KEYS
-
 
 # English text for every profile error, keyed by its code. The same codes are the keys of
 # the translated messages in translations/*.json (under config.error and options.error),
@@ -42,6 +42,7 @@ class ProfileError(ValueError):
     """
 
     def __init__(self, code: str, **placeholders: str) -> None:
+        """Create the error for a message code, its placeholders filled in."""
         self.code = code
         self.placeholders = placeholders
         super().__init__(_MESSAGES[code].format(**placeholders))
@@ -71,6 +72,7 @@ class Profile:
         return "sensor_fault"
 
     def to_dict(self) -> dict[str, Any]:
+        """Return the profile as JSON-ready data."""
         return {
             "name": self.name,
             "thresholds": dict(self.thresholds),
@@ -79,6 +81,7 @@ class Profile:
 
     @classmethod
     def from_dict(cls, data: Any) -> Profile:
+        """Read a profile from JSON data, raising ProfileError when it isn't valid."""
         if not isinstance(data, dict):
             raise ProfileError("profile_not_object")
 
@@ -100,7 +103,7 @@ class Profile:
         if extra:
             raise ProfileError("profile_threshold_unknown", states=", ".join(sorted(extra)))
         values = [thresholds[s] for s in THRESHOLD_ORDER]
-        if any(a <= b for a, b in zip(values, values[1:])):
+        if any(a <= b for a, b in pairwise(values)):
             raise ProfileError("profile_thresholds_order")
 
         raw_timings = data.get("timings", {})

@@ -1,8 +1,8 @@
 """Translations and manifest sanity checks (no Home Assistant needed)."""
 
 import json
-from pathlib import Path
 import re
+from pathlib import Path
 
 import pytest
 

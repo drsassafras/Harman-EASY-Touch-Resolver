@@ -381,7 +381,8 @@ def test_tick_ages_old_samples_out_but_keeps_the_newest():
     assert h.engine.raw_state == "ignite"
     h.engine.update_power(25, 21)
     assert h.engine.raw_state == "burn_4"  # 122 W: old readings still dominate
-    assert h.engine.moving_average > 100
+    average = h.engine.moving_average
+    assert average is not None and average > 100
     h.engine.tick(42)  # everything older than 22 s is gone, the 25 W reading stays
     assert h.engine.moving_average == 25
     assert h.engine.raw_state == "post_ignite"

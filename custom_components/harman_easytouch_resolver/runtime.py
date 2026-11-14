@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from datetime import datetime, timedelta
-from enum import Enum
 import logging
 import math
 import time
+from collections.abc import Callable
+from datetime import datetime, timedelta
+from enum import Enum
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
@@ -58,6 +58,7 @@ class StoveRuntime:
     def __init__(
         self, hass: HomeAssistant, entry: StoveConfigEntry, profile: Profile
     ) -> None:
+        """Create the runtime for a stove's config entry and its profile."""
         self.hass = hass
         self.entry = entry
         self.profile = profile
@@ -76,14 +77,17 @@ class StoveRuntime:
 
     @property
     def state(self) -> str | None:
+        """Return the stove's committed state."""
         return self.engine.committed
 
     @property
     def raw_state(self) -> str | None:
+        """Return the state read from the latest sample, before it's committed."""
         return self.engine.raw_state
 
     @property
     def general_state(self) -> str | None:
+        """Return the committed state's general state (such as lighting, burning or faulted)."""
         return GENERAL_STATE_MAP.get(self.engine.committed) if self.engine.committed else None
 
     @property
@@ -113,6 +117,7 @@ class StoveRuntime:
 
     @callback
     def async_start(self) -> None:
+        """Start watching the power sensor."""
         source = self.source_entity
         # A steady reading (same value and attributes) fires `state_reported`, not
         # `state_changed`. Both are samples for the moving average.
@@ -125,6 +130,7 @@ class StoveRuntime:
 
     @callback
     def async_stop(self) -> None:
+        """Stop watching the power sensor and cancel every timer."""
         for unsub in self._unsubs:
             unsub()
         self._unsubs = []
@@ -135,6 +141,7 @@ class StoveRuntime:
 
     @callback
     def add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
+        """Call listener on each update; return the function that removes it."""
         self._listeners.append(listener)
 
         @callback

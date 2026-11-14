@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
 import logging
+from datetime import timedelta
+from unittest.mock import patch
 
 import pytest
-
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import (
     CONF_NAME,
@@ -26,7 +26,6 @@ from pytest_homeassistant_custom_component.common import (
     async_fire_time_changed,
     mock_restore_cache,
 )
-from unittest.mock import patch
 
 from custom_components.harman_easytouch_resolver.const import (
     CONF_PROFILE,
@@ -51,6 +50,29 @@ ACTIVE = "binary_sensor.pellet_stove_active"
 POWER_ATTRS = {"device_class": "power", "unit_of_measurement": "W"}
 
 
+def _state(hass: HomeAssistant, entity_id: str) -> State:
+    """The entity's current state, which the test expects it to have."""
+    state = hass.states.get(entity_id)
+    assert state is not None, f"{entity_id} has no state"
+    return state
+
+
+def _registered(registry: er.EntityRegistry, entity_id: str) -> er.RegistryEntry:
+    """The entity's registry entry, which the test expects it to have."""
+    entry = registry.async_get(entity_id)
+    assert entry is not None, f"{entity_id} is not registered"
+    return entry
+
+
+def _device(hass: HomeAssistant, entity_id: str) -> dr.DeviceEntry:
+    """The device the entity belongs to."""
+    device_id = _registered(er.async_get(hass), entity_id).device_id
+    assert device_id is not None, f"{entity_id} has no device"
+    device = dr.async_get(hass).async_get(device_id)
+    assert isinstance(device, dr.DeviceEntry), f"{entity_id}'s device is not registered"
+    return device
+
+
 class Clock:
     """Stands in for the `time` module inside runtime.py only."""
 
@@ -72,7 +94,7 @@ def _entry(
     profile: str = "Allure 50", source: str = SOURCE, delay: int | None = None
 ) -> MockConfigEntry:
     """`delay` is the unavailable grace period; None leaves it out (the 60 s default)."""
-    options = {CONF_SOURCE: source, CONF_PROFILE: profile}
+    options: dict[str, str | int] = {CONF_SOURCE: source, CONF_PROFILE: profile}
     if delay is not None:
         options[CONF_UNAVAILABLE_DELAY] = delay
     return MockConfigEntry(
@@ -133,7 +155,7 @@ async def test_setup_and_unload(hass: HomeAssistant, clock) -> None:
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.NOT_LOADED
-    assert hass.states.get(STATE).state == STATE_UNAVAILABLE
+    assert _state(hass, STATE).state == STATE_UNAVAILABLE
 
     # Nothing should still be listening to the source after unload.
     await _feed(hass, clock, 100, 5)
@@ -142,28 +164,27 @@ async def test_setup_and_unload(hass: HomeAssistant, clock) -> None:
 async def test_entities_unavailable_until_source_reports(hass: HomeAssistant, clock) -> None:
     await _setup(hass, _entry())
     for entity in (STATE, GENERAL, ACTIVE):
-        assert hass.states.get(entity).state == STATE_UNAVAILABLE
+        assert _state(hass, entity).state == STATE_UNAVAILABLE
 
 
 async def test_device_and_unique_ids(hass: HomeAssistant, clock) -> None:
     entry = _entry()
     await _setup(hass, entry)
     registry = er.async_get(hass)
-    assert registry.async_get(STATE).unique_id == f"{entry.entry_id}_state"
-    assert registry.async_get(GENERAL).unique_id == f"{entry.entry_id}_general_state"
-    assert registry.async_get(RAW).unique_id == f"{entry.entry_id}_raw_state"
-    assert registry.async_get(RAW).entity_category is EntityCategory.DIAGNOSTIC
-    assert registry.async_get(AVERAGE).unique_id == f"{entry.entry_id}_moving_average"
-    assert registry.async_get(AVERAGE).entity_category is EntityCategory.DIAGNOSTIC
-    assert registry.async_get(ACTIVE).unique_id == f"{entry.entry_id}_active"
+    assert _registered(registry, STATE).unique_id == f"{entry.entry_id}_state"
+    assert _registered(registry, GENERAL).unique_id == f"{entry.entry_id}_general_state"
+    assert _registered(registry, RAW).unique_id == f"{entry.entry_id}_raw_state"
+    assert _registered(registry, RAW).entity_category is EntityCategory.DIAGNOSTIC
+    assert _registered(registry, AVERAGE).unique_id == f"{entry.entry_id}_moving_average"
+    assert _registered(registry, AVERAGE).entity_category is EntityCategory.DIAGNOSTIC
+    assert _registered(registry, ACTIVE).unique_id == f"{entry.entry_id}_active"
 
-    device = dr.async_get(hass).async_get(registry.async_get(STATE).device_id)
-    assert device is not None
+    device = _device(hass, STATE)
     assert (DOMAIN, entry.entry_id) in device.identifiers
     assert device.name == "Pellet stove"
     assert device.manufacturer == "Harman"
     assert device.model == "Allure 50"  # the stove profile
-    assert registry.async_get(STATE).device_id == device.id
+    assert _registered(registry, STATE).device_id == device.id
 
 
 async def test_device_model_follows_the_profile(hass: HomeAssistant, hass_storage, clock) -> None:
@@ -177,15 +198,15 @@ async def test_device_model_follows_the_profile(hass: HomeAssistant, hass_storag
     }
     entry = _entry(profile="Allure 30")
     await _setup(hass, entry)
-    device = dr.async_get(hass).async_get(er.async_get(hass).async_get(STATE).device_id)
+    device = _device(hass, STATE)
     assert device.model == "Allure 30"
 
 
 async def test_enum_options(hass: HomeAssistant, clock) -> None:
     await _setup(hass, _entry())
     await _settle(hass, clock, 100)
-    assert hass.states.get(STATE).attributes["options"] == ORDER
-    assert hass.states.get(GENERAL).attributes["options"] == GENERAL_STATE_OPTIONS
+    assert _state(hass, STATE).attributes["options"] == ORDER
+    assert _state(hass, GENERAL).attributes["options"] == GENERAL_STATE_OPTIONS
 
 
 # -- state resolution --------------------------------------------------------------------------
@@ -194,72 +215,72 @@ async def test_enum_options(hass: HomeAssistant, clock) -> None:
 async def test_unknown_until_a_full_window_of_data(hass: HomeAssistant, clock) -> None:
     await _setup(hass, _entry())
     await _feed(hass, clock, 100, 0)
-    assert hass.states.get(STATE).state == STATE_UNKNOWN
-    assert float(hass.states.get(AVERAGE).state) == 100.0
-    assert hass.states.get(RAW).state == STATE_UNKNOWN
+    assert _state(hass, STATE).state == STATE_UNKNOWN
+    assert float(_state(hass, AVERAGE).state) == 100.0
+    assert _state(hass, RAW).state == STATE_UNKNOWN
 
 
 async def test_burning_state(hass: HomeAssistant, clock) -> None:
     await _setup(hass, _entry())
     await _settle(hass, clock, 100)
-    assert hass.states.get(STATE).state == "burn_2"
-    assert hass.states.get(RAW).state == "burn_2"
-    assert float(hass.states.get(AVERAGE).state) == 100.0
-    assert hass.states.get(GENERAL).state == "burning"
-    assert hass.states.get(ACTIVE).state == STATE_ON
+    assert _state(hass, STATE).state == "burn_2"
+    assert _state(hass, RAW).state == "burn_2"
+    assert float(_state(hass, AVERAGE).state) == 100.0
+    assert _state(hass, GENERAL).state == "burning"
+    assert _state(hass, ACTIVE).state == STATE_ON
 
 
 async def test_idle_state(hass: HomeAssistant, clock) -> None:
     await _setup(hass, _entry())
     await _settle(hass, clock, 3)
-    assert hass.states.get(STATE).state == "idle"
-    assert hass.states.get(GENERAL).state == "idle"
-    assert hass.states.get(ACTIVE).state == STATE_OFF
+    assert _state(hass, STATE).state == "idle"
+    assert _state(hass, GENERAL).state == "idle"
+    assert _state(hass, ACTIVE).state == STATE_OFF
 
 
 async def test_ignite_is_lighting_and_active(hass: HomeAssistant, clock) -> None:
     await _setup(hass, _entry())
     await _settle(hass, clock, 100)
     await _feed(hass, clock, 170, 42)  # jump to ignite: no wait configured
-    assert hass.states.get(STATE).state == "ignite"
-    assert hass.states.get(GENERAL).state == "lighting"
-    assert hass.states.get(ACTIVE).state == STATE_ON
+    assert _state(hass, STATE).state == "ignite"
+    assert _state(hass, GENERAL).state == "lighting"
+    assert _state(hass, ACTIVE).state == STATE_ON
 
 
 async def test_cool_down_is_active(hass: HomeAssistant, clock) -> None:
     await _setup(hass, _entry())
     await _settle(hass, clock, 65)  # between the cool_down and burn_1 thresholds
-    assert hass.states.get(STATE).state == "cool_down"
-    assert hass.states.get(GENERAL).state == "cooldown"
-    assert hass.states.get(ACTIVE).state == STATE_ON
+    assert _state(hass, STATE).state == "cool_down"
+    assert _state(hass, GENERAL).state == "cooldown"
+    assert _state(hass, ACTIVE).state == STATE_ON
 
 
 async def test_extinguish_is_active(hass: HomeAssistant, clock) -> None:
     await _setup(hass, _entry())
     await _settle(hass, clock, 10)  # between the extinguish and post_ignite thresholds
-    assert hass.states.get(STATE).state == "extinguish"
-    assert hass.states.get(GENERAL).state == "cooldown"
-    assert hass.states.get(ACTIVE).state == STATE_ON
+    assert _state(hass, STATE).state == "extinguish"
+    assert _state(hass, GENERAL).state == "cooldown"
+    assert _state(hass, ACTIVE).state == STATE_ON
 
 
 async def test_fault_is_not_active(hass: HomeAssistant, clock) -> None:
     await _setup(hass, _entry())
     await _settle(hass, clock, 0.5)
-    assert hass.states.get(STATE).state == "sensor_fault"
-    assert hass.states.get(GENERAL).state == "faulted"
-    assert hass.states.get(ACTIVE).state == STATE_OFF
+    assert _state(hass, STATE).state == "sensor_fault"
+    assert _state(hass, GENERAL).state == "faulted"
+    assert _state(hass, ACTIVE).state == STATE_OFF
 
 
 async def test_change_commits_only_after_the_delay(hass: HomeAssistant, clock) -> None:
     await _setup(hass, _entry())
     await _settle(hass, clock, 100)  # burn_2
     await _feed(hass, clock, 110, 42)  # burn_3: sequp is 75 s
-    assert hass.states.get(RAW).state == "burn_3"
-    assert hass.states.get(STATE).state == "burn_2"
+    assert _state(hass, RAW).state == "burn_3"
+    assert _state(hass, STATE).state == "burn_2"
     await _after(hass, 74)
-    assert hass.states.get(STATE).state == "burn_2"
+    assert _state(hass, STATE).state == "burn_2"
     await _after(hass, 76)
-    assert hass.states.get(STATE).state == "burn_3"
+    assert _state(hass, STATE).state == "burn_3"
 
 
 # -- unavailable / invalid source ----------------------------------------------------------------
@@ -274,13 +295,13 @@ async def test_source_unavailable_keeps_resolved_state_but_marks_entities_unavai
     hass.states.async_set(SOURCE, STATE_UNAVAILABLE)
     await hass.async_block_till_done()
     for entity in (STATE, GENERAL, ACTIVE):
-        assert hass.states.get(entity).state == STATE_UNAVAILABLE
+        assert _state(hass, entity).state == STATE_UNAVAILABLE
 
     await _feed(hass, clock, 100, 100)
-    assert hass.states.get(STATE).state == "burn_2"  # remembered
-    assert hass.states.get(RAW).state == STATE_UNKNOWN  # not re-evaluated yet
+    assert _state(hass, STATE).state == "burn_2"  # remembered
+    assert _state(hass, RAW).state == STATE_UNKNOWN  # not re-evaluated yet
     await _feed(hass, clock, 100, 121)
-    assert hass.states.get(RAW).state == "burn_2"
+    assert _state(hass, RAW).state == "burn_2"
 
 
 # -- unavailable grace period -----------------------------------------------------------------
@@ -297,16 +318,16 @@ async def test_short_dropout_keeps_the_last_state(hass: HomeAssistant, clock) ->
     await _settle(hass, clock, 100)
     await _drop_source(hass, clock, 30)
     for entity in (STATE, GENERAL, ACTIVE):
-        assert hass.states.get(entity).state != STATE_UNAVAILABLE
-    assert hass.states.get(STATE).state == "burn_2"
-    assert hass.states.get(GENERAL).state == "burning"
-    assert hass.states.get(ACTIVE).state == STATE_ON
+        assert _state(hass, entity).state != STATE_UNAVAILABLE
+    assert _state(hass, STATE).state == "burn_2"
+    assert _state(hass, GENERAL).state == "burning"
+    assert _state(hass, ACTIVE).state == STATE_ON
 
     await _after(hass, 59)
-    assert hass.states.get(STATE).state == "burn_2"  # still inside the grace period
+    assert _state(hass, STATE).state == "burn_2"  # still inside the grace period
     await _feed(hass, clock, 100, 40)  # source is back
     await _after(hass, 120)  # the old grace timer must not fire
-    assert hass.states.get(STATE).state == "burn_2"
+    assert _state(hass, STATE).state == "burn_2"
 
 
 async def test_dropout_longer_than_the_grace_period_goes_unavailable(
@@ -317,7 +338,7 @@ async def test_dropout_longer_than_the_grace_period_goes_unavailable(
     await _drop_source(hass, clock, 30)
     await _after(hass, 61)
     for entity in (STATE, GENERAL, ACTIVE):
-        assert hass.states.get(entity).state == STATE_UNAVAILABLE
+        assert _state(hass, entity).state == STATE_UNAVAILABLE
 
 
 async def test_another_bad_reading_mid_grace_changes_nothing(hass: HomeAssistant, clock) -> None:
@@ -326,12 +347,12 @@ async def test_another_bad_reading_mid_grace_changes_nothing(hass: HomeAssistant
     await _drop_source(hass, clock, 30)
     hass.states.async_set(SOURCE, STATE_UNKNOWN)  # a second bad value while waiting
     await hass.async_block_till_done()
-    assert hass.states.get(STATE).state == "burn_2"  # still showing the last state
+    assert _state(hass, STATE).state == "burn_2"  # still showing the last state
     await _after(hass, 61)
-    assert hass.states.get(STATE).state == STATE_UNAVAILABLE
+    assert _state(hass, STATE).state == STATE_UNAVAILABLE
     hass.states.async_set(SOURCE, "abc")  # and bad readings once down stay unavailable
     await hass.async_block_till_done()
-    assert hass.states.get(STATE).state == STATE_UNAVAILABLE
+    assert _state(hass, STATE).state == STATE_UNAVAILABLE
 
 
 async def test_custom_grace_period_is_used(hass: HomeAssistant, clock) -> None:
@@ -339,9 +360,9 @@ async def test_custom_grace_period_is_used(hass: HomeAssistant, clock) -> None:
     await _settle(hass, clock, 100)
     await _drop_source(hass, clock, 30)
     await _after(hass, 200)
-    assert hass.states.get(STATE).state == "burn_2"
+    assert _state(hass, STATE).state == "burn_2"
     await _after(hass, 301)
-    assert hass.states.get(STATE).state == STATE_UNAVAILABLE
+    assert _state(hass, STATE).state == STATE_UNAVAILABLE
 
 
 async def test_long_gap_inside_grace_needs_a_fresh_window(hass: HomeAssistant, clock) -> None:
@@ -349,11 +370,11 @@ async def test_long_gap_inside_grace_needs_a_fresh_window(hass: HomeAssistant, c
     await _settle(hass, clock, 100)  # burn_2
     await _drop_source(hass, clock, 30)
     await _feed(hass, clock, 170, 55)  # back after 25 s: older than the 20 s window
-    assert hass.states.get(STATE).state == "burn_2"
-    assert float(hass.states.get(AVERAGE).state) == 170.0
-    assert hass.states.get(RAW).state == "burn_2"  # not judged on 1 sample
+    assert _state(hass, STATE).state == "burn_2"
+    assert float(_state(hass, AVERAGE).state) == 170.0
+    assert _state(hass, RAW).state == "burn_2"  # not judged on 1 sample
     await _feed(hass, clock, 170, 76)  # full window again
-    assert hass.states.get(RAW).state == "ignite"
+    assert _state(hass, RAW).state == "ignite"
 
 
 # -- restart: restored state is shown while the power sensor comes online ----------------------
@@ -365,15 +386,15 @@ async def test_restart_shows_restored_state_until_the_source_appears(
     mock_restore_cache(hass, [State(STATE, "burn_4")])
     await _setup(hass, _entry())  # the power sensor does not exist yet
     for entity in (STATE, GENERAL, ACTIVE):
-        assert hass.states.get(entity).state != STATE_UNAVAILABLE
-    assert hass.states.get(STATE).state == "burn_4"
+        assert _state(hass, entity).state != STATE_UNAVAILABLE
+    assert _state(hass, STATE).state == "burn_4"
 
     await _after(hass, 30)
-    assert hass.states.get(STATE).state == "burn_4"
+    assert _state(hass, STATE).state == "burn_4"
     await _feed(hass, clock, 100, 35)  # the power sensor finally comes online
-    assert hass.states.get(STATE).state == "burn_4"  # still the restored state
+    assert _state(hass, STATE).state == "burn_4"  # still the restored state
     await _after(hass, 300)  # the startup grace timer must not fire now
-    assert hass.states.get(STATE).state != STATE_UNAVAILABLE
+    assert _state(hass, STATE).state != STATE_UNAVAILABLE
 
 
 async def test_restart_with_a_source_that_never_appears_goes_unavailable(
@@ -383,7 +404,7 @@ async def test_restart_with_a_source_that_never_appears_goes_unavailable(
     await _setup(hass, _entry())
     await _after(hass, 61)
     for entity in (STATE, GENERAL, ACTIVE):
-        assert hass.states.get(entity).state == STATE_UNAVAILABLE
+        assert _state(hass, entity).state == STATE_UNAVAILABLE
 
 
 async def test_restart_with_grace_off_is_unavailable_immediately(
@@ -391,7 +412,7 @@ async def test_restart_with_grace_off_is_unavailable_immediately(
 ) -> None:
     mock_restore_cache(hass, [State(STATE, "burn_4")])
     await _setup(hass, _entry(delay=0))
-    assert hass.states.get(STATE).state == STATE_UNAVAILABLE
+    assert _state(hass, STATE).state == STATE_UNAVAILABLE
 
 
 @pytest.mark.parametrize("bad", ["abc", "nan", "inf", "-inf", STATE_UNKNOWN])
@@ -401,14 +422,14 @@ async def test_non_numeric_source_is_unavailable(hass: HomeAssistant, clock, bad
     clock.now = 50
     hass.states.async_set(SOURCE, bad, POWER_ATTRS)
     await hass.async_block_till_done()
-    assert hass.states.get(STATE).state == STATE_UNAVAILABLE
+    assert _state(hass, STATE).state == STATE_UNAVAILABLE
 
 
 async def test_source_present_at_setup_is_used_immediately(hass: HomeAssistant, clock) -> None:
     hass.states.async_set(SOURCE, "100", POWER_ATTRS)
     await _setup(hass, _entry())
-    assert hass.states.get(STATE).state == STATE_UNKNOWN  # available, window not full
-    assert float(hass.states.get(AVERAGE).state) == 100.0
+    assert _state(hass, STATE).state == STATE_UNKNOWN  # available, window not full
+    assert float(_state(hass, AVERAGE).state) == 100.0
 
 
 # -- restore ---------------------------------------------------------------------------------------
@@ -418,19 +439,19 @@ async def test_state_is_restored_then_synced(hass: HomeAssistant, clock) -> None
     mock_restore_cache(hass, [State(STATE, "burn_4")])
     hass.states.async_set(SOURCE, "100", POWER_ATTRS)
     await _setup(hass, _entry())
-    assert hass.states.get(STATE).state == "burn_4"
+    assert _state(hass, STATE).state == "burn_4"
 
     await _feed(hass, clock, 100, 21)  # first evaluation disagrees with the restored state
-    assert hass.states.get(STATE).state == "burn_4"
+    assert _state(hass, STATE).state == "burn_4"
     await _after(hass, 31)  # startup sync is 30 s
-    assert hass.states.get(STATE).state == "burn_2"
+    assert _state(hass, STATE).state == "burn_2"
 
 
 async def test_garbage_restored_state_is_ignored(hass: HomeAssistant, clock) -> None:
     mock_restore_cache(hass, [State(STATE, "not_a_state")])
     await _setup(hass, _entry())
     await _settle(hass, clock, 100)
-    assert hass.states.get(STATE).state == "burn_2"
+    assert _state(hass, STATE).state == "burn_2"
 
 
 # -- profiles --------------------------------------------------------------------------------------------
@@ -440,7 +461,7 @@ async def test_unknown_profile_falls_back_to_allure_50(hass: HomeAssistant, cloc
     await _setup(hass, _entry(profile="Deleted profile"))
     assert "falling back" in caplog.text
     await _settle(hass, clock, 100)
-    assert hass.states.get(STATE).state == "burn_2"
+    assert _state(hass, STATE).state == "burn_2"
 
 
 async def test_saved_custom_profile_is_used(hass: HomeAssistant, hass_storage, clock) -> None:
@@ -455,15 +476,15 @@ async def test_saved_custom_profile_is_used(hass: HomeAssistant, hass_storage, c
     }
     await _setup(hass, _entry(profile="Double"))
     await _settle(hass, clock, 100)  # 100 W is only "fault_extinguish" on this profile
-    assert hass.states.get(STATE).state == "fault_extinguish"
-    assert hass.states.get(GENERAL).state == "faulted"
+    assert _state(hass, STATE).state == "fault_extinguish"
+    assert _state(hass, GENERAL).state == "faulted"
 
 
 async def test_changing_options_reloads_with_the_new_sensor(hass: HomeAssistant, clock) -> None:
     entry = _entry()
     await _setup(hass, entry)
     await _settle(hass, clock, 100)
-    assert hass.states.get(STATE).state == "burn_2"
+    assert _state(hass, STATE).state == "burn_2"
 
     hass.config_entries.async_update_entry(
         entry, options={CONF_SOURCE: OTHER_SOURCE, CONF_PROFILE: "Allure 50"}
@@ -475,7 +496,7 @@ async def test_changing_options_reloads_with_the_new_sensor(hass: HomeAssistant,
     await _feed(hass, clock, 3, 200, OTHER_SOURCE)
     await _feed(hass, clock, 3, 221, OTHER_SOURCE)
     await _after(hass, 31)  # resolved state was restored; startup sync is 30 s
-    assert hass.states.get(STATE).state == "idle"
+    assert _state(hass, STATE).state == "idle"
 
 
 # -- logging when the power sensor drops out ---------------------------------------------------
@@ -576,9 +597,9 @@ async def test_diagnostics_without_a_source(hass: HomeAssistant, clock) -> None:
 
 async def test_entity_names_come_from_the_translations(hass: HomeAssistant, clock) -> None:
     await _setup(hass, _entry())
-    assert hass.states.get(STATE).name == "Pellet stove State"
-    assert hass.states.get(GENERAL).name == "Pellet stove General state"
-    assert hass.states.get(ACTIVE).name == "Pellet stove Active"
+    assert _state(hass, STATE).name == "Pellet stove State"
+    assert _state(hass, GENERAL).name == "Pellet stove General state"
+    assert _state(hass, ACTIVE).name == "Pellet stove Active"
 
 
 async def test_the_window_ages_out_without_new_readings(hass: HomeAssistant, clock) -> None:
@@ -587,14 +608,14 @@ async def test_the_window_ages_out_without_new_readings(hass: HomeAssistant, clo
     await _feed(hass, clock, 170, 0)  # igniter on
     await _feed(hass, clock, 170, 10)
     await _feed(hass, clock, 170, 20)
-    assert hass.states.get(RAW).state == "ignite"
+    assert _state(hass, RAW).state == "ignite"
     await _feed(hass, clock, 25, 21)  # igniter off, then the sensor goes quiet
-    assert float(hass.states.get(AVERAGE).state) > 100  # still mostly old data
+    assert float(_state(hass, AVERAGE).state) > 100  # still mostly old data
 
     clock.now = 43  # 22 s after the first low reading: the 170 W readings are out of the window
     await _after(hass, 1)
-    assert float(hass.states.get(AVERAGE).state) == 25.0
-    assert hass.states.get(RAW).state == "post_ignite"
+    assert float(_state(hass, AVERAGE).state) == 25.0
+    assert _state(hass, RAW).state == "post_ignite"
 
 
 async def test_no_ticking_while_the_source_is_down(hass: HomeAssistant, clock) -> None:
@@ -604,7 +625,7 @@ async def test_no_ticking_while_the_source_is_down(hass: HomeAssistant, clock) -
     await hass.async_block_till_done()
     clock.now = 500
     await _after(hass, 1)  # must not raise or change anything while the sensor is gone
-    assert hass.states.get(STATE).state == "burn_2"
+    assert _state(hass, STATE).state == "burn_2"
 
 
 async def test_diagnostic_sensors_are_disabled_by_default(hass: HomeAssistant, clock) -> None:
@@ -618,5 +639,5 @@ async def test_diagnostic_sensors_are_disabled_by_default(hass: HomeAssistant, c
         assert reg.disabled_by is er.RegistryEntryDisabler.INTEGRATION
         assert hass.states.get(entity_id) is None  # nothing shown until the user enables it
     for entity_id in (STATE, GENERAL, ACTIVE):
-        assert registry.async_get(entity_id).disabled_by is None
+        assert _registered(registry, entity_id).disabled_by is None
         assert hass.states.get(entity_id) is not None

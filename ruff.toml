@@ -1,0 +1,26 @@
+# Ruff: the lint beside pyright's type check and mypy's (callboard/typecheck.py runs them, at callboard's pins): the
+# project's Code Validation block. A finding is something to change in the code, or, where the rule is wrong for this
+# code, a `# noqa: <code>` that says why on that line; a rule is only turned off here with the maintainer's say.
+# Not the formatter: the code keeps its own layout.
+target-version = "py313"   # (Home Assistant's: pyproject.toml's mypy python_version)
+line-length = 120   # (only how a sorted import is wrapped: a long line isn't a finding, E501 isn't on)
+
+[lint]
+select = [
+    "F",                 # pyflakes: unused imports and variables, undefined names, redefinitions
+    "E4", "E7", "E9",    # pycodestyle's defaults: imports, statements (E731: a lambda given a name), syntax
+    "B",                 # bugbear: likely bugs (a closure over a loop's variable, zip() without strict=…)
+    "UP",                # pyupgrade: what Python 3.13 says more simply
+    "I",                 # the imports in order
+    "S",                 # bandit: security
+    "BLE",               # a blind `except Exception`
+    "RUF100",            # a noqa that no longer stops anything
+]
+
+[lint.per-file-ignores]
+# The suite: asserts are the point, the passwords and temp files are fakes, and a test says what it checks in its
+# name, so it needs no docstring.
+"tests/**" = ["S", "D1"]
+
+[lint.isort]
+known-first-party = ["custom_components", "tests"]
