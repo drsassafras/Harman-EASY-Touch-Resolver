@@ -1,6 +1,15 @@
+# callboard.toml — what this project's checks are, and what each finding is held to. Written by `callboard init` from
+# what it found here; yours to change (by hand, or the Config tabs of `callboard ui`). A rule not set here is off.
+# The shape, and every setting: `callboard config --help`, and callboard's README.
+#
+# This file is committed: everyone who clones the project gets the same checks, and the gates (the pre-push hook,
+# GitHub) read it alone. What's yours on this computer only goes in callboard.local.toml (`callboard init --local`),
+# laid over this file and never committed.
+
 [config]
 version = 2
 read_only = false
+package = "custom_components/harman_easytouch_resolver"
 
 [branches]
 release = "main"
@@ -13,6 +22,11 @@ alpha = "v{version}-alpha.{n}"
 
 [github]
 enabled = false
+
+[integrations.env]
+title = "Environment"
+kind = "checks"
+cmd = "callboard tool envcheck"
 
 [integrations.unit]
 title = "Unit Tests"
@@ -32,33 +46,39 @@ title = "Build Validation"
 kind = "checks"
 cmd = "callboard tool buildcheck"
 
+[integrations.coverage]
+title = "Coverage"
+kind = "coverage"
+cmd = "callboard tool coverage --callboard"
+after = ["unit"]
+
+[env.push]
+errors = "fail"
+warnings = "warn"
+information = "info"
+
 [unit.push]
 failures = "fail"
 warnings = "info"
 skipped = "info"
+missing = "warn"
 
 [unit.merge]
 github = true
 failures = "fail"
 warnings = "info"
 skipped = "info"
+missing = "warn"
 
 [unit.release]
 github = true
 failures = "fail"
 warnings = "fail"
 skipped = "info"
+missing = "fail"
 
 [types]
 mypy = true
-# The standards Code Validation holds the Python to (callboard/standards.toml): the recommended ones
-pep8 = true
-pep257 = true
-pep585 = true
-pep621 = true
-pep440 = true
-pep508 = true
-pep723 = true
 
 [types.push]
 errors = "fail"
@@ -93,3 +113,25 @@ github = true
 errors = "fail"
 warnings = "fail"
 information = "info"
+
+[coverage]
+fresh_days = 14
+
+[coverage.merge]
+github = true
+fresh = "warn"
+unedited_every_line = "warn"
+unedited_each_file = "warn"
+settled = {warn = 98}
+not_measured = "warn"
+changed = {fail = 90}
+
+[coverage.release]
+github = true
+fresh = "warn"
+unedited_every_line = "warn"
+unedited_each_file = "warn"
+settled = {warn = 98}
+not_measured = "warn"
+every_line = {fail = 98}
+each_file = {fail = 90}
