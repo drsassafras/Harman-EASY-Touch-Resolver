@@ -1,11 +1,3 @@
-# callboard.toml — what this project's checks are, and what each finding is held to. Written by `callboard init` from
-# what it found here; yours to change (by hand, or the Config tabs of `callboard ui`). A rule not set here is off.
-# The shape, and every setting: `callboard config --help`, and callboard's README.
-#
-# This file is committed: everyone who clones the project gets the same checks, and the gates (the pre-push hook,
-# GitHub) read it alone. What's yours on this computer only goes in callboard.local.toml (`callboard init --local`),
-# laid over this file and never committed.
-
 [config]
 version = 2
 read_only = false
@@ -135,3 +127,6 @@ settled = {warn = 98}
 not_measured = "warn"
 every_line = {fail = 98}
 each_file = {fail = 90}
+
+[tour]
+formula = "home-assistant"
