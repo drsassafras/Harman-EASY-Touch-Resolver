@@ -228,6 +228,7 @@ async def test_burning_state(hass: HomeAssistant, clock) -> None:
     assert float(_state(hass, AVERAGE).state) == 100.0
     assert _state(hass, GENERAL).state == "burning"
     assert _state(hass, ACTIVE).state == STATE_ON
+    assert _state(hass, ACTIVE).attributes["device_class"] == "running"
 
 
 async def test_idle_state(hass: HomeAssistant, clock) -> None:

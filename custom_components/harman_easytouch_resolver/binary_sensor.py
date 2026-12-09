@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
+from homeassistant.components import binary_sensor as platform
 from homeassistant.components.binary_sensor import BinarySensorEntity
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -11,16 +10,6 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import ACTIVE_GENERAL_STATES
 from .entity import StoveEntity
 from .runtime import StoveConfigEntry, StoveRuntime
-
-# The device class lives in the `const` submodule on current Home Assistant, which the
-# oldest supported version (2024.11) doesn't have: there it is in the package itself.
-if TYPE_CHECKING:
-    from homeassistant.components.binary_sensor.const import BinarySensorDeviceClass
-else:
-    try:
-        from homeassistant.components.binary_sensor.const import BinarySensorDeviceClass
-    except ImportError:
-        from homeassistant.components.binary_sensor import BinarySensorDeviceClass
 
 # All state comes from one in-memory runtime; nothing is fetched, so no limit is needed.
 PARALLEL_UPDATES = 0
@@ -37,7 +26,9 @@ class StoveActiveBinarySensor(StoveEntity, BinarySensorEntity):
     """On while the stove is lighting, burning or cooling down."""
 
     _attr_translation_key = "active"
-    _attr_device_class = BinarySensorDeviceClass.RUNNING
+    # Looked up by name in the package, which has the device class on every Home Assistant version: 2024.11 (the
+    # oldest supported) has no `const` submodule to import it from, and later versions don't export it from here.
+    _attr_device_class = vars(platform)["BinarySensorDeviceClass"].RUNNING
 
     def __init__(self, runtime: StoveRuntime) -> None:
         """Create the active sensor for a stove."""
