@@ -21,11 +21,6 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import (
-    MockConfigEntry,
-    async_fire_time_changed,
-    mock_restore_cache,
-)
 
 from custom_components.harman_easytouch_resolver.const import (
     CONF_PROFILE,
@@ -39,6 +34,11 @@ from custom_components.harman_easytouch_resolver.diagnostics import (
     async_get_config_entry_diagnostics,
 )
 from custom_components.harman_easytouch_resolver.profile import ALLURE_50
+from tests.kit import (
+    MockConfigEntry,
+    async_fire_time_changed,
+    mock_restore_cache,
+)
 
 SOURCE = "sensor.stove_power"
 OTHER_SOURCE = "sensor.other_power"

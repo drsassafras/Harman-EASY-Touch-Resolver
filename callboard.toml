@@ -2,9 +2,7 @@
 version = 2
 read_only = false
 package = "custom_components/harman_easytouch_resolver"
-
-[branches]
-release = "main"
+cache = "harman-easytouch-resolver"
 
 [tags]
 release = "v{version}"
@@ -14,6 +12,19 @@ alpha = "v{version}-alpha.{n}"
 
 [github]
 enabled = false
+
+[gate.dev]
+tags = ["alpha"]
+github = ["tag"]
+
+[gate.stable]
+branches = ["main"]
+github = ["pull_request"]
+
+[gate.release]
+tags = ["release", "freeze", "preview"]
+warn_tags = ["preview"]
+github = ["tag"]
 
 [integrations.env]
 title = "Environment"
@@ -44,73 +55,46 @@ kind = "coverage"
 cmd = "callboard tool coverage --callboard"
 after = ["unit"]
 
-[env.push]
-errors = "fail"
-warnings = "warn"
-information = "info"
+[integrations.haquality]
+title = "HA Quality Scale"
+kind = "haquality"
+cmd = "callboard tool haquality"
 
-[unit.push]
-failures = "fail"
-warnings = "info"
-skipped = "info"
-missing = "warn"
+[env.dev]
+errors = {level = "fail", git = false}
+warnings = {level = "warn", git = false}
+information = {level = "info", git = false}
 
-[unit.merge]
-github = true
+[unit]
+workers = "auto"
+
+[unit.dev]
 failures = "fail"
 warnings = "info"
 skipped = "info"
 missing = "warn"
 
 [unit.release]
-github = true
-failures = "fail"
 warnings = "fail"
-skipped = "info"
 missing = "fail"
 
 [types]
 mypy = true
 
-[types.push]
+[types.dev]
 errors = "fail"
 warnings = "fail"
 information = "info"
 
-[types.merge]
-github = true
-errors = "fail"
-warnings = "fail"
-information = "info"
-
-[types.release]
-github = true
-errors = "fail"
-warnings = "fail"
-information = "info"
-
-[build.push]
-errors = "fail"
-warnings = "fail"
-information = "info"
-
-[build.merge]
-github = true
-errors = "fail"
-warnings = "fail"
-information = "info"
-
-[build.release]
-github = true
-errors = "fail"
-warnings = "fail"
-information = "info"
+[build.dev]
+errors = {level = "fail", git = false}
+warnings = {level = "fail", git = false}
+information = {level = "info", git = false}
 
 [coverage]
 fresh_days = 14
 
-[coverage.merge]
-github = true
+[coverage.dev]
 fresh = "warn"
 unedited_every_line = "warn"
 unedited_each_file = "warn"
@@ -119,14 +103,70 @@ not_measured = "warn"
 changed = {fail = 90}
 
 [coverage.release]
-github = true
-fresh = "warn"
-unedited_every_line = "warn"
-unedited_each_file = "warn"
-settled = {warn = 98}
-not_measured = "warn"
 every_line = {fail = 98}
 each_file = {fail = 90}
+changed = "off"
 
-[tour]
-formula = "home-assistant"
+[haquality]
+tier = "platinum"
+
+[haquality.dev]
+not_met = "fail"
+todo = "fail"
+missing = "fail"
+no_reason = "fail"
+unknown = "warn"
+
+[integrations.future]
+title = "Previews"
+kind = "previews"
+cmd = "callboard tool previews"
+
+[future.dev]
+failures = "fail"
+warnings = "info"
+skipped = "info"
+missing = "warn"
+
+[future.stable]
+failures = "info"
+
+[future.release]
+failures = "warn"
+
+[integrations.shared]
+title = "Shared Code"
+kind = "shared"
+cmd = "callboard tool shared"
+
+[shared.dev]
+test_missing = "warn"
+test_edited = "fail"
+test_behind = "warn"
+test_uncommitted = "info"
+no_reason = "fail"
+
+[shared.release]
+test_missing = "fail"
+test_behind = "fail"
+test_uncommitted = "warn"
+
+# The shared tests left out here, each with why (approved by the maintainer): Harman is only a Home Assistant
+# integration, with no pages, no server and no command of its own.
+[templates.pagechecks]
+opt_out = "Harman serves no pages: its only interface is Home Assistant's own"
+
+[templates.routes]
+opt_out = "Harman runs no server and has no routes: everything it does is asked of it by Home Assistant"
+
+[templates.safewrites]
+opt_out = "Harman runs no server, so it answers no requests that could write while reading"
+
+[templates.secureheaders]
+opt_out = "Harman runs no server and sends no responses, so it has no headers to set"
+
+[templates.settingslib]
+opt_out = "Harman's settings are a Home Assistant config entry's options, drawn by Home Assistant's own options flow"
+
+[templates.clichecks]
+opt_out = "Harman gives people no command or script to run from a shell"

@@ -225,14 +225,19 @@ class HarmanEasyTouchConfigFlow(ConfigFlow, domain=DOMAIN):
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
         """Return the options flow for an entry."""
-        return HarmanEasyTouchOptionsFlow()
+        return HarmanEasyTouchOptionsFlow(config_entry)
 
 
 class HarmanEasyTouchOptionsFlow(OptionsFlow):
     """Change source/profile, and optionally edit the profile JSON."""
 
-    def __init__(self) -> None:
-        """Start an options flow with nothing changed yet."""
+    def __init__(self, entry: ConfigEntry) -> None:
+        """Start an options flow for an entry, with nothing changed yet.
+
+        The entry is kept here because Home Assistant only gives an options flow its own
+        `config_entry` from 2024.12 on, and this integration supports 2024.11.
+        """
+        self._entry = entry
         self._source: str | None = None
         self._profile: str | None = None
         self._delay: int = DEFAULT_UNAVAILABLE_DELAY
@@ -243,11 +248,11 @@ class HarmanEasyTouchOptionsFlow(OptionsFlow):
         """Change the stove's source, profile or unavailable delay."""
         errors: dict[str, str] = {}
         store = await async_get_profile_store(self.hass)
-        options = self.config_entry.options
+        options = self._entry.options
 
         if user_input is not None:
             if _source_in_use(
-                self.hass, user_input[CONF_SOURCE], self.config_entry.entry_id
+                self.hass, user_input[CONF_SOURCE], self._entry.entry_id
             ):
                 errors["base"] = "source_in_use"
             else:
@@ -309,9 +314,7 @@ class HarmanEasyTouchOptionsFlow(OptionsFlow):
         else:
             # Start from the selected profile so it can be edited and saved under a new name.
             store = await async_get_profile_store(self.hass)
-            name = self._profile or self.config_entry.options.get(
-                CONF_PROFILE, DEFAULT_PROFILE
-            )
+            name = self._profile or DEFAULT_PROFILE
             suggested = {CONF_PROFILE_JSON: template_json(store.get(name) or ALLURE_50)}
 
         return self.async_show_form(
@@ -323,15 +326,15 @@ class HarmanEasyTouchOptionsFlow(OptionsFlow):
 
     async def _save_and_apply(self, profile: Profile) -> ConfigFlowResult:
         await async_save_profile(
-            self.hass, profile, skip_entry_id=self.config_entry.entry_id
+            self.hass, profile, skip_entry_id=self._entry.entry_id
         )
         options = {
-            **self.config_entry.options,
-            CONF_SOURCE: self._source or self.config_entry.options.get(CONF_SOURCE),
+            **self._entry.options,
+            CONF_SOURCE: self._source or self._entry.options.get(CONF_SOURCE),
             CONF_PROFILE: profile.name,
             CONF_UNAVAILABLE_DELAY: self._delay,
         }
-        if options == self.config_entry.options:
+        if options == self._entry.options:
             # Same name re-imported: options don't change, so reload explicitly.
-            self.hass.config_entries.async_schedule_reload(self.config_entry.entry_id)
+            self.hass.config_entries.async_schedule_reload(self._entry.entry_id)
         return self.async_create_entry(data=options)

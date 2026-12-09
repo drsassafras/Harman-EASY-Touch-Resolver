@@ -1,0 +1,15 @@
+{
+ "about": "Home Assistant quality tests: a copy of a shared test from callboard, written by callboard. Never edit this folder by hand: leave it out only in callboard.toml, with the reason.",
+ "kind": "template",
+ "name": "haquality",
+ "version": 1,
+ "format": 2,
+ "from": {
+  "repo": "callboard"
+ },
+ "files": {
+  "__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "template.toml": "40dfb7b25277ac4ba604cea57ab5b58388d72aefc2813745eb64532a2b49f6af",
+  "test_quality_scale.py": "972a14f1618736ce68beb4ac982d8fbf1ec6e6d71f34057c29f611ccc9c80335"
+ }
+}

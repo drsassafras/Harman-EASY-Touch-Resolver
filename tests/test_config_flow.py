@@ -12,7 +12,6 @@ from homeassistant.const import CONF_NAME
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.util import slugify
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.harman_easytouch_resolver.const import (
     CONF_EDIT_PROFILE,
@@ -28,6 +27,7 @@ from custom_components.harman_easytouch_resolver.profiles import (
     async_get_profile_store,
     async_save_profile,
 )
+from tests.kit import MockConfigEntry
 
 SOURCE = "sensor.stove_power"
 OTHER_SOURCE = "sensor.other_power"

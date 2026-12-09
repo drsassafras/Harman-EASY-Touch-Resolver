@@ -2,6 +2,8 @@
 
 Home Assistant does not review or rate custom integrations, so there is no official tier for this one. This page checks it against every rule of the Bronze, Silver, Gold and Platinum tiers ([rule list](https://developers.home-assistant.io/docs/core/integration-quality-scale/rules/)).
 
+The same statuses are kept in `custom_components/harman_easytouch_resolver/quality_scale.yaml`, in Home Assistant's own format. Callboard's HA Quality Scale check (`callboard tool haquality`) reads that file, and for the rules it can read from the code it checks that a rule marked done really is.
+
 How to read the status column:
 
 - **Done**: implemented and covered by a test or a check.

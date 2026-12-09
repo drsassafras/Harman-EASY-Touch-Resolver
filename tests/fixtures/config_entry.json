@@ -1,0 +1,1 @@
+{"title": "Pellet stove", "unique_id": "pellet_stove", "data": {"name": "Pellet stove"}, "options": {"source_entity": "sensor.stove_power", "profile": "Allure 50"}}
