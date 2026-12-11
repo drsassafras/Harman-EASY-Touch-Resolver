@@ -1,8 +1,10 @@
 [config]
 version = 2
 read_only = false
+version_file = "custom_components/harman_easytouch_resolver/manifest.json"   # (its "version": what HACS releases)
 package = "custom_components/harman_easytouch_resolver"
 cache = "harman-easytouch-resolver"
+icon = "docs/logo/stove-tab.svg"   # (the logo Harman wears small: drawn for 16 to 23 px and from 24 px up)
 
 [tags]
 release = "v{version}"
@@ -60,6 +62,12 @@ title = "HA Quality Scale"
 kind = "haquality"
 cmd = "callboard tool haquality"
 
+[integrations.release]
+title = "Release checks"
+kind = "release"
+cmd = "callboard tool release --callboard"
+after = ["unit"]
+
 [env.dev]
 errors = {level = "fail", git = false}
 warnings = {level = "warn", git = false}
@@ -91,6 +99,10 @@ errors = {level = "fail", git = false}
 warnings = {level = "fail", git = false}
 information = {level = "info", git = false}
 
+[build.release]   # (GitHub doesn't build this project: a release is held to Build Validation here)
+errors = "fail"
+warnings = "fail"
+
 [coverage]
 fresh_days = 14
 
@@ -106,6 +118,30 @@ changed = {fail = 90}
 every_line = {fail = 98}
 each_file = {fail = 90}
 changed = "off"
+
+[release]
+notes_dir = "changes"
+manual_items = ["Read the release notes through", "Check the README's screenshots still match"]
+
+[release.dev]
+version = "info"
+translations = "info"
+coverage = "info"
+audits = "info"
+looks = "info"
+own = "info"
+change_notes = "info"
+manual = "info"
+
+[release.release]
+version = "fail"
+translations = "fail"
+coverage = "fail"
+audits = "fail"
+looks = "fail"
+own = "fail"
+change_notes = "fail"
+manual = "fail"
 
 [haquality]
 tier = "platinum"
