@@ -10,6 +10,6 @@
  "files": {
   "__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   "template.toml": "40dfb7b25277ac4ba604cea57ab5b58388d72aefc2813745eb64532a2b49f6af",
-  "test_quality_scale.py": "2e58c4731cb5df7af7fe0a0c6a3dc288f20f4b91e0feaeaef75840308c7d9420"
+  "test_quality_scale.py": "a5d8b780f2d15e1aabe08ae8ea0ea02bb216f6ab771fe638a53519f567fd2e8d"
  }
 }

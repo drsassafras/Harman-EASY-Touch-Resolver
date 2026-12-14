@@ -8,7 +8,7 @@ import them from here and run on either.
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:  # the kit this project's own environment has (requirements_test.txt)
-    from pytest_homeassistant_custom_component.common import (
+    from pytest_homeassistant.common import (
         MockConfigEntry,
         async_fire_time_changed,
         mock_restore_cache,
